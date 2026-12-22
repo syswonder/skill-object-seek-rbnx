@@ -1,0 +1,127 @@
+# object_seek 部署配置示例（放进部署清单 skill.config 块）。
+# 单目标：一次请求只能给一个品类（target 用英文词表，如 red carrot toy / yellow potato toy）；
+# pilot 先导航到目标区域，到达后调用 object_seek.search_find，技能原地扫描并在
+# 首次看到后把目标前方站位点交给导航服务，到位停车并让狗趴下，不抓取。
+
+timeout_s: 120.0
+
+detector:
+  # HTTP(YOLOE)。词表固定在这里；请求的 target 必须是其中之一。
+  http_url: "http://127.0.0.1:8790/detect"
+  http_timeout_s: 15.0
+  conf: 0.25
+  max_detections: 8
+  targets:
+    - "red carrot toy"
+    - "yellow potato toy"
+
+perception:
+  # RGB-D 相机原语的三个契约；topic 名由 atlas 解析，或在本文件直接指定 topic。
+  # 深度必须和彩色对齐；D435i 用 aligned_depth_to_color 话题。
+  camera_contract: "robonix/primitive/camera/rgb"
+  depth_contract: "robonix/primitive/camera/depth"
+  camera_info_contract: "robonix/primitive/camera/intrinsics"
+  camera_topic: ""
+  depth_topic: ""
+  info_topic: ""
+  qos: best_effort
+  depth_scale_m: 0.0
+  min_depth_m: 0.10
+  max_depth_m: 8.00
+  depth_percentile: 20.0
+  depth_band_m: 0.15
+  min_pixels: 50
+  max_age_s: 0.5
+  # 站立相机离地高度与目标离地高度；>0 时把深度斜距换算成地面距离。
+  # 0 = 不换算（仅相对/诊断用途）。
+  camera_height_m: 0.0
+  target_height_m: 0.10
+  fx: 0.0
+  fy: 0.0
+  cx: null
+  cy: null
+  # 可选：相机光学系 -> 底盘 base 的 4x4；KF 的 odom 目标位姿要用。
+  # 不给也能做相对跟踪，但目标 map 位姿只是近似。
+  # T_cam_to_base:
+  #   - [0.0, 0.0, 1.0, 0.0]
+  #   - [-1.0, 0.0, 0.0, 0.0]
+  #   - [0.0, -1.0, 0.0, 0.0]
+  #   - [0.0, 0.0, 0.0, 1.0]
+
+arm:
+  # 相机在臂上；拍照/跟踪时把臂摆到这个姿态。
+  # 默认全零 = 初始/home 姿态，也是底盘 arm-home guard 的姿态。
+  enabled: true
+  photo_joints_deg: [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+  speed_percent: 30
+  timeout_s: 60.0
+
+gripper:
+  # 扫描拍照时把夹爪从满开扫到闭合，沿途抓多帧：彩色不融合、逐帧检测；深度逐像素取中值去掉指头遮挡。
+  # 臂原语没有 joint_states/joint_command 时自动退回单帧。
+  enabled: true
+  open_m: 0.102
+  close_m: 0.005
+  frames: 8
+  sweep_s: 3.5
+  open_timeout_s: 6.0
+  open_tol_m: 0.008
+
+navigation:
+  # 找到目标后由导航服务（Nav2 + 速度守卫）走到巡航点；goal 以 odom 帧下发，
+  # Nav2 自己经 map->odom TF 转到 map。关闭后回退到技能内直控跟踪。
+  enabled: true
+  frame: "odom"
+  poll_hz: 5.0
+  # 最终净距从狗的前缘量（抓取需要 0.25 m）。Nav2 到位容差 0.2 m，比这个粗，
+  # 所以先到 cruise_margin_m 外的巡航点，再由技能用 odom 直线蹭到最终净距。
+  final_stand_off_m: 0.25
+  cruise_margin_m: 0.35
+  # 前缘相对 odom 原点的有效偏移：本体模型半长 0.305 m；实测反推约 0.26 m。
+  front_offset_m: 0.305
+  creep_speed_mps: 0.15
+  creep_timeout_s: 6.0
+  creep_max_m: 0.60
+
+motion:
+  # 站位 0.85 ± 0.15 -> 0.70–1.00 m。
+  stand_off_m: 0.85
+  stand_off_tol_m: 0.15
+  # 初始 360° 扫描，8 步；没找到直接 not_found。
+  scan_step_deg: 45.0
+  scan_settle_s: 0.5
+  # 对准与跟踪。
+  align_tolerance_deg: 8.0
+  heading_tol_deg: 10.0
+  # 直控跟踪（navigation.enabled=false 时）：直行零偏航，偏差超过
+  # pivot_threshold_deg 才原地转，转正角速度不低于 min_turn_rate_rps。
+  pivot_threshold_deg: 12.0
+  min_turn_rate_rps: 0.55
+  approach_speed_mps: 0.18
+  backoff_speed_mps: 0.10
+  max_yaw_rate_rps: 1.0
+  yaw_gain: 1.5
+  track_rate_hz: 15.0
+  detect_rate_hz: 3.0
+  lost_grace_s: 1.5
+  arrival_frames: 3
+  # 目标位置的常速度卡尔曼滤波（odom）。
+  kf_process_noise: 0.20
+  kf_measurement_noise: 0.20
+  kf_gate_m: 1.20
+  motion_timeout_s: 20.0
+  # 高速原地转（twist_in + odom，1.2 rad/s），扫描/对准用。
+  fast_rotate_enabled: true
+  fast_rotate_rad_s: 1.20
+  fast_rotate_min_rad_s: 0.35
+  fast_rotate_tolerance_deg: 3.0
+  fast_rotate_publish_hz: 20.0
+  fast_rotate_odom_max_age_s: 1.0
+
+chassis:
+  provider_id: "lynx_quadruped"
+
+# 可选：保存下车图像。
+#   {out_dir}/scan/    初始 360° 扫描的彩色帧和深度（.jpg/.npy）
+#   {out_dir}/detect/  每次送检测的那张 JPEG 和检测结果（.jpg/.json）
+out_dir: "${HOME}/.robonix/object_seek/scan"

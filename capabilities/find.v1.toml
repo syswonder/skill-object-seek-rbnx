@@ -1,0 +1,22 @@
+# robonix/skill/search/find — 找一个物体，接近到目标前方，趴下。
+#
+# 这是 object_seek 的唯一能力：找到/接近，不抓。返回 READY 后由 pilot 调用
+# depth_grasp.pick_pick(object_name)。
+#
+# 语义：
+#   - 每次请求必须给且仅给一个品类；target 是 YOLOE 的英文提示词。
+#   - 检测固定走 HTTP(YOLOE) 服务；图像来自相机彩色，距离来自对齐深度。
+#   - 在当前位置做一次 360° 扫描，第一次看到目标就停；没找到直接 not_found，不再换点。
+#   - 开扫前先探测检测服务端口；连不上直接返回 error，不会原地转圈。
+#   - 找到后交给导航服务走到目标前方的巡航点，再用 odom 直线蹭到前缘净距
+#     0.25 m，让底盘趴下，返回 READY。
+#   - 站距固定，请求里没有距离参数。
+#   - 没有 scene 注册表短路，也没有 MCP 检测后端。
+[contract]
+id      = "robonix/skill/search/find"
+version = "1"
+kind    = "skill"
+idl     = "search/srv/Find.srv"
+
+[mode]
+type = "rpc"

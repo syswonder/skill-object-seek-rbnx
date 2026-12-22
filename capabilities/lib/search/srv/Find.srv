@@ -1,0 +1,38 @@
+# robonix/skill/search/find — find one named object, track it, stop and sit.
+#
+# 每次请求必须给且仅给一个品类；target 是 YOLOE 的英文提示词。
+# 技能在当前位置做一次 360° 扫描，第一次看到目标就停，没找到直接返回 not_found。
+# 开扫前先探测检测服务端口；连不上直接返回 error，不会原地转圈。
+# 找到后交给导航服务走到目标前方，再蹭到狗前缘净距 0.25 m，停车并让狗趴下。
+string target
+
+# 整次预算（秒）；0 = 默认。
+float64 timeout_s
+---
+bool success
+
+# ready / not_found / blocked / lost / timeout / error / inactive
+string status
+
+string message
+
+# 找到的物体
+string label
+
+# 物体位姿（odom 帧，参考值；视觉后端是近似值）
+float64 x
+float64 y
+float64 z
+float64 yaw
+
+# 建议的接近位姿（odom 帧；READY 时就是狗当前停车位姿）
+float64 goal_x
+float64 goal_y
+float64 goal_yaw
+
+# 最后一次测量（视觉后端的相对量）
+float64 bearing_deg
+float64 range_m
+float32 confidence
+
+string detail_json

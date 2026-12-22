@@ -1,0 +1,103 @@
+# Bench test config for object_seek on the S10 Orbbec Gemini 336L setup.
+#
+# Camera intrinsics are pinned here as a fallback (2026-12-17 co-calibrated;
+# keep in sync with grasp_geometry). Depth is the aligned uint16 topic.
+timeout_s: 120
+detector:
+  # Open-vocabulary YOLOE; the sidecar on 8899 remains available as fallback.
+  http_url: http://127.0.0.1:8790/detect
+  # 0.15 sits in the gap measured on 7 labelled frames (2026-12-08): the
+  # highest false positive scored 0.035, the weakest true positive 0.171.
+  conf: 0.15
+  http_timeout_s: 20.0
+  max_detections: 8
+  targets:
+    - red carrot toy
+    - yellow potato toy
+perception:
+  camera_topic: /camera_435i/color/image_raw
+  depth_topic: /camera_435i/depth/image_raw
+  info_topic: /camera_435i/color/camera_info
+  qos: best_effort
+  depth_scale_m: 0.001
+  min_depth_m: 0.10
+  max_depth_m: 5.00
+  min_pixels: 50
+  max_age_s: 0.5
+  # Standing camera height above the floor: converts the slant depth reading
+  # to a ground-plane distance (target sits ~0.10 m above the floor).
+  camera_height_m: 0.78
+  target_height_m: 0.10
+  # Fallback when color CameraInfo is unavailable (2026-12-17 calibrated values).
+  fx: 612.148745997
+  fy: 612.559807815
+  cx: 641.906625150
+  cy: 361.706029788
+arm:
+  # First-stage scan only; the camera stays at its current arm pose.
+  enabled: false
+gripper:
+  # Fused sweep at each scan step (same as grasp skill): close the jaws,
+  # detect each raw frame, and median-fuse depth to remove finger occlusion.
+  enabled: true
+  open_m: 0.102
+  close_m: 0.005
+  frames: 8
+  sweep_s: 3.5
+  open_timeout_s: 6.0
+  open_tol_m: 0.008
+navigation:
+  # Delegate the approach to the navigation service (Nav2 + velocity guard).
+  # The goal is sent in odom and transformed to map by Nav2 via TF.
+  enabled: true
+  frame: odom
+  poll_hz: 5.0
+  # Final clearance is measured from the dog's front edge; the arm needs
+  # 0.25 m. Nav2's goal tolerance is coarser, so it drives to a cruise goal
+  # and the skill creeps straight on odom the rest of the way.
+  final_stand_off_m: 0.25
+  cruise_margin_m: 0.35
+  # Effective front-edge offset of the odom target estimate: the soma model
+  # half-length is 0.305, the 2026-12-07 tape measurement implied ~0.26
+  # (camera mount offset included). Recalibrate from a measured stop.
+  front_offset_m: 0.26
+  creep_speed_mps: 0.15
+  creep_timeout_s: 6.0
+  creep_max_m: 0.60
+chassis:
+  provider_id: lynx_quadruped
+out_dir: "${HOME}/.robonix/object_seek/scan"
+motion:
+  stand_off_m: 0.70
+  stand_off_tol_m: 0.15
+  scan_step_deg: 45.0
+  # 0.5 s was too short: right after a 1.2 rad/s pivot the body is still
+  # shaking, and det_0006 came out motion-blurred (edge risetime 3 px across
+  # vs 4 px down, where the sharp reference frames measure 3/3).  Wait longer
+  # so each scan frame is captured after the dog has actually settled.
+  scan_settle_s: 1.5
+  align_tolerance_deg: 8.0
+  heading_tol_deg: 8.0
+  # Drive straight at zero yaw; pivot in place once the bearing exceeds 12°
+  # (or while inside the stand-off band but not facing the target). The
+  # chassis ignores yaw below ~0.35 rad/s, so pivots command at least 0.55.
+  pivot_threshold_deg: 12.0
+  min_turn_rate_rps: 0.55
+  approach_speed_mps: 0.15
+  backoff_speed_mps: 0.08
+  max_yaw_rate_rps: 1.0
+  yaw_gain: 1.5
+  track_rate_hz: 15.0
+  detect_rate_hz: 3.0
+  lost_grace_s: 2.0
+  arrival_frames: 3
+  kf_process_noise: 0.20
+  kf_measurement_noise: 0.20
+  kf_gate_m: 1.20
+  motion_timeout_s: 25.0
+  fast_rotate_enabled: true
+  fast_rotate_rad_s: 1.20
+  fast_rotate_min_rad_s: 0.35
+  fast_rotate_tolerance_deg: 3.0
+  fast_rotate_publish_hz: 20.0
+  fast_rotate_odom_max_age_s: 1.0

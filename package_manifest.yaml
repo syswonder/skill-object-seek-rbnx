@@ -1,0 +1,41 @@
+# skill-object-seek-rbnx — single-target visual find, approach to stand-off, sit.
+#
+# 这个技能负责“在附近用相机找目标 → 走到抓取站位 → 趴下”，不抓取。用户说
+# “在某区域/附近找某物体”“找到X抓起来”时，pilot 先导航到区域，到达后调用
+# object_seek.search_find（词表见能力文档），READY 后由 pilot 继续调用
+# depth_grasp.pick_pick(object_name)；要带走时再导航到目标区域并调用
+# depth_grasp.pick_put_down。不要自己用相机快照 + 底盘转动人工找。
+#
+# 能力面：robonix/skill/search/find（MCP）
+# 消费（全部经 atlas 解析，不写死话题/端点）：
+#   - robonix/service/navigation/navigate（默认；导航服务不可用则报错）
+#   - robonix/primitive/chassis/{move,posture,twist_in,odom}（搜索旋转/趴下）
+#   - 传感器只有部署配置的 RGB-D 相机：robonix/primitive/camera/{rgb,depth,intrinsics}
+#   - robonix/primitive/arm/execute_joint_trajectory（可选，拍照姿态）
+#   - robonix/primitive/arm/joint_states + joint_command（可选，夹爪开合多帧融合）
+#   - 检测只有 HTTP(YOLOE)，没有 scene/MCP 检测后端
+#   - 目标位姿在底盘 odom 下，goal 以 odom 帧下发，Nav2 自己经 TF 转到 map
+#
+# 生命周期与 depth_grasp 一致：CMD_INIT 只解析配置；CMD_ACTIVATE 才解析端点/建
+# ROS 节点；CMD_DEACTIVATE 拆干净。
+manifestVersion: 1
+
+package:
+  name: robonix.skill.search.object_seek
+  version: 0.2.0
+  vendor: robonix
+  description: 视觉找物-接近技能；用户要“在附近找某物体”时在目标区域调用，原地 360° 相机找物后导航到目标前方 0.25 m 停车趴下；不抓取，READY 后交给 depth_grasp.pick_pick。
+  license: MulanPSL-2.0
+  tags: [skill, search, object, tracking, lynx_s10]
+  maintainers: ["robonix"]
+
+build: bash scripts/build.sh
+start: bash scripts/start.sh
+stop: bash scripts/stop.sh
+
+capabilities:
+  - name: robonix/skill/search/find
+    transport: mcp
+    path: capabilities/find.v1.toml
+
+depends: []
